@@ -19,8 +19,7 @@ ends in an AI/BI dashboard you can query in plain English with Genie.
 
 ## Why an actor instead of a scraping proxy API?
 
-A common way to scrape from Databricks (for example [Scrape.do's walkthrough](https://scrape.do/blog/databricks-web-scraping/))
-is to send each URL through a proxy API from a driver thread pool and store raw HTML. That works, but you still
+A common way to scrape from Databricks is to send each URL through a proxy API from a driver thread pool and store raw HTML. That works, but you still
 have to parse the HTML, the driver does all the fetching, and scale is limited by your thread count.
 
 With an Apify actor:
