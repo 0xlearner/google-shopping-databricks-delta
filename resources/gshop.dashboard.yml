@@ -1,0 +1,8 @@
+resources:
+  dashboards:
+    gshop_market_pulse:
+      display_name: Google Shopping market pulse (Apify → Delta)
+      file_path: ../dashboards/gshop.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.schema}

@@ -1,0 +1,1570 @@
+{
+  "datasets": [
+    {
+      "name": "ds_products",
+      "displayName": "Products (silver)",
+      "queryLines": [
+        "SELECT concat(upper(country), ' · ', query) AS market, upper(country) AS country, query, snapshot_date,\n",
+        "       product_key, title, merchant, brand, price, currency,\n",
+        "       CASE WHEN on_sale THEN 1 ELSE 0 END AS on_sale_flag, discount_pct, rating\n",
+        "FROM silver_products\n"
+      ]
+    },
+    {
+      "name": "ds_merchants",
+      "displayName": "Merchant share of shelf (gold)",
+      "queryLines": [
+        "SELECT concat(upper(country), ' · ', query) AS market, upper(country) AS country, query, rank, merchant,\n",
+        "       products, share_of_shelf, top10_positions,\n",
+        "       coalesce(format_string('%.1f%%', avg_discount * 100), '–') AS avg_discount\n",
+        "FROM gold_merchant_share\n",
+        "WHERE snapshot_date = (SELECT max(snapshot_date) FROM gold_merchant_share) AND rank <= 5\n",
+        "ORDER BY market, rank, products DESC\n"
+      ]
+    },
+    {
+      "name": "ds_deals",
+      "displayName": "Top deals (gold)",
+      "queryLines": [
+        "SELECT concat(upper(country), ' · ', query) AS market, upper(country) AS country, query, deal_rank, title, merchant,\n",
+        "       format_string('%s %.2f', currency, price) AS price_now,\n",
+        "       format_string('%s %.2f', currency, price_was) AS price_before, discount_pct, rating\n",
+        "FROM gold_top_deals\n",
+        "WHERE snapshot_date = (SELECT max(snapshot_date) FROM gold_top_deals) AND deal_rank <= 5\n",
+        "ORDER BY discount_pct DESC\n"
+      ]
+    },
+    {
+      "name": "ds_anomalies",
+      "displayName": "Suspicious discounts (gold)",
+      "queryLines": [
+        "SELECT concat(upper(country), ' · ', query) AS market, upper(country) AS country, query, title, merchant,\n",
+        "       format_string('%s %.2f', currency, price) AS price_now,\n",
+        "       format_string('%s %.2f', currency, price_was) AS price_before, discount_pct, reason\n",
+        "FROM gold_price_anomalies\n",
+        "WHERE snapshot_date = (SELECT max(snapshot_date) FROM gold_price_anomalies)\n",
+        "ORDER BY discount_pct DESC\n"
+      ]
+    },
+    {
+      "name": "ds_runs",
+      "displayName": "Actor runs (bronze log)",
+      "queryLines": [
+        "SELECT apify_run_id, batch_id, coalesce(job_run_id, 'notebook') AS trigger, upper(country) AS country, query, status,\n",
+        "       CASE WHEN status = 'SUCCEEDED' THEN 1 ELSE 0 END AS success_flag, attempts, coalesce(error, '–') AS error, started_at,\n",
+        "       round(run_seconds) AS run_seconds, item_count, max_parallel,\n",
+        "       round(item_count * 0.0008 + CASE WHEN status = 'SUCCEEDED' THEN 0.034 ELSE 0 END, 4) AS list_cost_usd\n",
+        "FROM bronze_runs\n",
+        "ORDER BY started_at DESC NULLS LAST\n"
+      ]
+    },
+    {
+      "name": "ds_cost",
+      "displayName": "Unit cost",
+      "queryLines": [
+        "SELECT round(sum(item_count * 0.0008 + CASE WHEN status = 'SUCCEEDED' THEN 0.034 ELSE 0 END)\n",
+        "             * 1000 / sum(item_count), 2) AS cost_per_1k_products\n",
+        "FROM bronze_runs WHERE item_count >= 100\n"
+      ]
+    },
+    {
+      "name": "ds_bench",
+      "displayName": "Parallelism benchmark (gold)",
+      "queryLines": [
+        "SELECT concat(max_parallel, ' at a time') AS concurrency, max_parallel, wall_seconds, sequential_seconds,\n",
+        "       speedup_vs_serial, products_per_minute, list_price_cost_usd\n",
+        "FROM gold_parallelism_benchmark ORDER BY max_parallel\n"
+      ]
+    },
+    {
+      "name": "ds_jobs",
+      "displayName": "Scheduled job runs (gold)",
+      "queryLines": [
+        "SELECT job_run_id, job_started_at, actor_runs, succeeded, success_rate, products,\n",
+        "       actor_wall_seconds, sequential_seconds, parallel_speedup, list_price_cost_usd\n",
+        "FROM gold_job_runs ORDER BY job_started_at DESC\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "market",
+      "displayName": "Market pulse",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Google Shopping market pulse\n",
+                "\n",
+                "Live Google Shopping data from the Apify actor **nextgensda/google-shopping-scraper**, landed in Delta tables on Databricks. Wireless headphones and air fryers across the US, UK and Germany."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f_country",
+            "queries": [
+              {
+                "name": "f_country_ds_products",
+                "query": {
+                  "datasetName": "ds_products",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "f_country_ds_merchants",
+                "query": {
+                  "datasetName": "ds_merchants",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "f_country_ds_deals",
+                "query": {
+                  "datasetName": "ds_deals",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "f_country_ds_anomalies",
+                "query": {
+                  "datasetName": "ds_anomalies",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "country",
+                    "displayName": "Country",
+                    "queryName": "f_country_ds_products"
+                  },
+                  {
+                    "fieldName": "country",
+                    "displayName": "Country",
+                    "queryName": "f_country_ds_merchants"
+                  },
+                  {
+                    "fieldName": "country",
+                    "displayName": "Country",
+                    "queryName": "f_country_ds_deals"
+                  },
+                  {
+                    "fieldName": "country",
+                    "displayName": "Country",
+                    "queryName": "f_country_ds_anomalies"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Country"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f_query",
+            "queries": [
+              {
+                "name": "f_query_ds_products",
+                "query": {
+                  "datasetName": "ds_products",
+                  "fields": [
+                    {
+                      "name": "query",
+                      "expression": "`query`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "f_query_ds_merchants",
+                "query": {
+                  "datasetName": "ds_merchants",
+                  "fields": [
+                    {
+                      "name": "query",
+                      "expression": "`query`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "f_query_ds_deals",
+                "query": {
+                  "datasetName": "ds_deals",
+                  "fields": [
+                    {
+                      "name": "query",
+                      "expression": "`query`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "f_query_ds_anomalies",
+                "query": {
+                  "datasetName": "ds_anomalies",
+                  "fields": [
+                    {
+                      "name": "query",
+                      "expression": "`query`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "query",
+                    "displayName": "Category",
+                    "queryName": "f_query_ds_products"
+                  },
+                  {
+                    "fieldName": "query",
+                    "displayName": "Category",
+                    "queryName": "f_query_ds_merchants"
+                  },
+                  {
+                    "fieldName": "query",
+                    "displayName": "Category",
+                    "queryName": "f_query_ds_deals"
+                  },
+                  {
+                    "fieldName": "query",
+                    "displayName": "Category",
+                    "queryName": "f_query_ds_anomalies"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Category"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k_products",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_products",
+                  "fields": [
+                    {
+                      "name": "count(product_key)",
+                      "expression": "COUNT(`product_key`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count(product_key)",
+                  "displayName": "Products tracked",
+                  "format": {
+                    "type": "number",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Products tracked"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "k_merchants",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_products",
+                  "fields": [
+                    {
+                      "name": "countdistinct(merchant)",
+                      "expression": "COUNT(DISTINCT `merchant`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(merchant)",
+                  "displayName": "Merchants",
+                  "format": {
+                    "type": "number",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Merchants"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "k_on_sale",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_products",
+                  "fields": [
+                    {
+                      "name": "avg(on_sale_flag)",
+                      "expression": "AVG(`on_sale_flag`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(on_sale_flag)",
+                  "displayName": "Listings on sale",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Listings on sale"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "k_discount",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_products",
+                  "fields": [
+                    {
+                      "name": "avg(discount_pct)",
+                      "expression": "AVG(`discount_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(discount_pct)",
+                  "displayName": "Avg discount (on-sale items)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Avg discount (on-sale items)"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "c_on_sale",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_products",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "avg(on_sale_flag)",
+                      "expression": "AVG(`on_sale_flag`)"
+                    },
+                    {
+                      "name": "query",
+                      "expression": "`query`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "country",
+                  "displayName": "Country",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(on_sale_flag)",
+                  "displayName": "On sale",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "color": {
+                  "fieldName": "query",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Share of listings on sale"
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "c_discount",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_products",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "avg(discount_pct)",
+                      "expression": "AVG(`discount_pct`)"
+                    },
+                    {
+                      "name": "query",
+                      "expression": "`query`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "country",
+                  "displayName": "Country",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(discount_pct)",
+                  "displayName": "Avg discount",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "color": {
+                  "fieldName": "query",
+                  "displayName": "Category",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average discount when on sale"
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 7,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "t_merchants",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_merchants",
+                  "fields": [
+                    {
+                      "name": "market",
+                      "expression": "`market`"
+                    },
+                    {
+                      "name": "rank",
+                      "expression": "`rank`"
+                    },
+                    {
+                      "name": "merchant",
+                      "expression": "`merchant`"
+                    },
+                    {
+                      "name": "products",
+                      "expression": "`products`"
+                    },
+                    {
+                      "name": "share_of_shelf",
+                      "expression": "`share_of_shelf`"
+                    },
+                    {
+                      "name": "top10_positions",
+                      "expression": "`top10_positions`"
+                    },
+                    {
+                      "name": "avg_discount",
+                      "expression": "`avg_discount`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "market",
+                    "displayName": "Market"
+                  },
+                  {
+                    "fieldName": "rank",
+                    "displayName": "Rank"
+                  },
+                  {
+                    "fieldName": "merchant",
+                    "displayName": "Merchant"
+                  },
+                  {
+                    "fieldName": "products",
+                    "displayName": "Listings"
+                  },
+                  {
+                    "fieldName": "share_of_shelf",
+                    "displayName": "Share of shelf",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "top10_positions",
+                    "displayName": "Top-10 positions"
+                  },
+                  {
+                    "fieldName": "avg_discount",
+                    "displayName": "Avg discount (on-sale items)"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top 5 merchants by share of shelf",
+                "description": "Latest snapshot. Share of shelf = merchant's listings / all listings in the market.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "t_deals",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_deals",
+                  "fields": [
+                    {
+                      "name": "market",
+                      "expression": "`market`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "merchant",
+                      "expression": "`merchant`"
+                    },
+                    {
+                      "name": "price_now",
+                      "expression": "`price_now`"
+                    },
+                    {
+                      "name": "price_before",
+                      "expression": "`price_before`"
+                    },
+                    {
+                      "name": "discount_pct",
+                      "expression": "`discount_pct`"
+                    },
+                    {
+                      "name": "rating",
+                      "expression": "`rating`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "market",
+                    "displayName": "Market"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "merchant",
+                    "displayName": "Merchant"
+                  },
+                  {
+                    "fieldName": "price_now",
+                    "displayName": "Price"
+                  },
+                  {
+                    "fieldName": "price_before",
+                    "displayName": "Was"
+                  },
+                  {
+                    "fieldName": "discount_pct",
+                    "displayName": "Discount",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "rating",
+                    "displayName": "Rating"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top deals (rating ≥ 4)",
+                "description": "Five deepest discounts per market in the latest snapshot, excluding implausible (>70%) discounts.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "t_anomalies",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_anomalies",
+                  "fields": [
+                    {
+                      "name": "market",
+                      "expression": "`market`"
+                    },
+                    {
+                      "name": "title",
+                      "expression": "`title`"
+                    },
+                    {
+                      "name": "merchant",
+                      "expression": "`merchant`"
+                    },
+                    {
+                      "name": "price_now",
+                      "expression": "`price_now`"
+                    },
+                    {
+                      "name": "price_before",
+                      "expression": "`price_before`"
+                    },
+                    {
+                      "name": "discount_pct",
+                      "expression": "`discount_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "market",
+                    "displayName": "Market"
+                  },
+                  {
+                    "fieldName": "title",
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "merchant",
+                    "displayName": "Merchant"
+                  },
+                  {
+                    "fieldName": "price_now",
+                    "displayName": "Price"
+                  },
+                  {
+                    "fieldName": "price_before",
+                    "displayName": "Claimed was-price"
+                  },
+                  {
+                    "fieldName": "discount_pct",
+                    "displayName": "Claimed discount",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Flagged: implausible discounts (> 70%)",
+                "description": "Data-quality rule: likely inflated reference prices. Kept out of 'Top deals', but not deleted.",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "pipeline",
+      "displayName": "Scale · reliability · cost",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "p_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Pipeline: scale, reliability, cost\n",
+                "\n",
+                "Each row is an Apify actor run tracked in `bronze_runs`. Runs execute in parallel in Apify's cloud; Databricks only orchestrates and stores. Costs use the actor's public pay-per-event prices."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k_runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_runs",
+                  "fields": [
+                    {
+                      "name": "count(apify_run_id)",
+                      "expression": "COUNT(`apify_run_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count(apify_run_id)",
+                  "displayName": "Actor runs"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor runs"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "k_success",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_runs",
+                  "fields": [
+                    {
+                      "name": "avg(success_flag)",
+                      "expression": "AVG(`success_flag`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(success_flag)",
+                  "displayName": "Run success rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Run success rate",
+                "description": "Failed runs are logged with the error, never silently dropped",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "k_items",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_runs",
+                  "fields": [
+                    {
+                      "name": "sum(item_count)",
+                      "expression": "SUM(`item_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(item_count)",
+                  "displayName": "Products landed",
+                  "format": {
+                    "type": "number",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Products landed"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "k_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_cost",
+                  "fields": [
+                    {
+                      "name": "cost_per_1k_products",
+                      "expression": "`cost_per_1k_products`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "cost_per_1k_products",
+                  "displayName": "Cost per 1,000 products",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  },
+                  "formatTemplate": "${{@formatted}}"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cost per 1,000 products",
+                "description": "Listing data incl. run start fees, list price",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "c_bench_time",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_bench",
+                  "fields": [
+                    {
+                      "name": "concurrency",
+                      "expression": "`concurrency`"
+                    },
+                    {
+                      "name": "sum(wall_seconds)",
+                      "expression": "SUM(`wall_seconds`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "concurrency",
+                  "displayName": "Concurrent actor runs",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "1 at a time",
+                        "4 at a time",
+                        "8 at a time"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(wall_seconds)",
+                  "displayName": "Seconds",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Same workload, more parallel runs: wall-clock seconds",
+                "description": "6 actor runs × 100 products each (600 products)",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "c_bench_tput",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_bench",
+                  "fields": [
+                    {
+                      "name": "concurrency",
+                      "expression": "`concurrency`"
+                    },
+                    {
+                      "name": "sum(products_per_minute)",
+                      "expression": "SUM(`products_per_minute`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "concurrency",
+                  "displayName": "Concurrent actor runs",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "1 at a time",
+                        "4 at a time",
+                        "8 at a time"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(products_per_minute)",
+                  "displayName": "Products / min",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Throughput: products per minute",
+                "description": "Same cost at every setting: you pay per product, not per minute",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "t_jobs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_jobs",
+                  "fields": [
+                    {
+                      "name": "job_started_at",
+                      "expression": "`job_started_at`"
+                    },
+                    {
+                      "name": "actor_runs",
+                      "expression": "`actor_runs`"
+                    },
+                    {
+                      "name": "success_rate",
+                      "expression": "`success_rate`"
+                    },
+                    {
+                      "name": "products",
+                      "expression": "`products`"
+                    },
+                    {
+                      "name": "actor_wall_seconds",
+                      "expression": "`actor_wall_seconds`"
+                    },
+                    {
+                      "name": "sequential_seconds",
+                      "expression": "`sequential_seconds`"
+                    },
+                    {
+                      "name": "parallel_speedup",
+                      "expression": "`parallel_speedup`"
+                    },
+                    {
+                      "name": "list_price_cost_usd",
+                      "expression": "`list_price_cost_usd`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "job_started_at",
+                    "displayName": "Started"
+                  },
+                  {
+                    "fieldName": "actor_runs",
+                    "displayName": "Actor runs"
+                  },
+                  {
+                    "fieldName": "success_rate",
+                    "displayName": "Success",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "products",
+                    "displayName": "Products"
+                  },
+                  {
+                    "fieldName": "actor_wall_seconds",
+                    "displayName": "Wall seconds"
+                  },
+                  {
+                    "fieldName": "sequential_seconds",
+                    "displayName": "Sequential seconds"
+                  },
+                  {
+                    "fieldName": "parallel_speedup",
+                    "displayName": "Speed-up"
+                  },
+                  {
+                    "fieldName": "list_price_cost_usd",
+                    "displayName": "Cost (USD)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Scheduled job runs",
+                "description": "Daily job: one Databricks task per country, actor runs per query in parallel inside each task",
+                "showDescription": true
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "t_runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_runs",
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "trigger",
+                      "expression": "`trigger`"
+                    },
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "query",
+                      "expression": "`query`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "attempts",
+                      "expression": "`attempts`"
+                    },
+                    {
+                      "name": "run_seconds",
+                      "expression": "`run_seconds`"
+                    },
+                    {
+                      "name": "item_count",
+                      "expression": "`item_count`"
+                    },
+                    {
+                      "name": "list_cost_usd",
+                      "expression": "`list_cost_usd`"
+                    },
+                    {
+                      "name": "error",
+                      "expression": "`error`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "started_at",
+                    "displayName": "Started"
+                  },
+                  {
+                    "fieldName": "trigger",
+                    "displayName": "Job run"
+                  },
+                  {
+                    "fieldName": "country",
+                    "displayName": "Country"
+                  },
+                  {
+                    "fieldName": "query",
+                    "displayName": "Category"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "attempts",
+                    "displayName": "Attempts"
+                  },
+                  {
+                    "fieldName": "run_seconds",
+                    "displayName": "Seconds"
+                  },
+                  {
+                    "fieldName": "item_count",
+                    "displayName": "Products"
+                  },
+                  {
+                    "fieldName": "list_cost_usd",
+                    "displayName": "Cost (USD)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "error",
+                    "displayName": "Error"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Actor run log"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F7F8FA",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#0072B2",
+        "#E69F00",
+        "#009E73",
+        "#CC79A7",
+        "#56B4E9",
+        "#D55E00"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "widgetCornerRadius": 10
+    },
+    "genieSpace": {
+      "isEnabled": true,
+      "overrideId": "01f1f0b631a418379c660c0d8a1b169e",
+      "enablementMode": "ENABLED"
+    }
+  }
+}

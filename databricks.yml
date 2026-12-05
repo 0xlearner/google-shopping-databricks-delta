@@ -1,0 +1,36 @@
+bundle:
+  name: gshop_apify_delta
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog (dashboard datasets)
+    default: workspace
+  schema:
+    description: Schema (dashboard datasets)
+    default: gshop
+  warehouse_id:
+    description: SQL warehouse for the dashboard
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  catalog_schema:
+    description: Target Unity Catalog schema
+    default: workspace.gshop
+  queries:
+    description: Comma-separated Google Shopping queries
+    default: wireless headphones,air fryer
+  countries:
+    description: JSON array of country codes, one parallel job task each
+    default: '["us","gb","de"]'
+  max_items:
+    description: Max products per (query, country) search
+    default: "100"
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      profile: gshop
