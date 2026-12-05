@@ -202,6 +202,25 @@ marketers can ask questions such as:
 > *"Compare the share of air fryers on sale in the US, UK and Germany"*
 > → US 50.7%, UK 30.1%, Germany 16.8%.
 
+**Set up Genie in your own workspace.** Genie spaces aren't bundle resources, and their IDs are workspace-specific,
+so you create the space once and then point the dashboard at it:
+
+```bash
+# 1. Create the Genie space (tables, instructions and sample questions come from genie/build_genie.py)
+python3 genie/build_genie.py > /tmp/space.json
+databricks genie create-space --json "$(python3 -c '
+import json; print(json.dumps({
+  "warehouse_id": "<your-sql-warehouse-id>",
+  "title": "Google Shopping market pulse",
+  "serialized_space": open("/tmp/space.json").read()}))')"
+
+# 2. Rebuild the dashboard with its "Ask Genie" button pointing at your space, then deploy
+GENIE_SPACE_ID=<space_id from step 1> python3 dashboards/build_dashboard.py
+databricks bundle deploy
+```
+
+If `GENIE_SPACE_ID` isn't set, the dashboard is built without the Ask Genie button, and everything else works the same.
+
 ---
 
 ## Results

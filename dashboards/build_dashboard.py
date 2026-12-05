@@ -3,9 +3,12 @@
 Queries use bare table names; catalog/schema come from the bundle's dataset_catalog/dataset_schema.
 """
 import json
+import os
 from pathlib import Path
 
-GENIE_SPACE_ID = "01f1f0b631a418379c660c0d8a1b169e"  # created from genie/build_genie.py
+# Genie space to open from the dashboard's "Ask Genie" button (create it from genie/build_genie.py).
+# Set GENIE_SPACE_ID to your own space id; leave it unset to build the dashboard without the button.
+GENIE_SPACE_ID = os.environ.get("GENIE_SPACE_ID", "").strip()
 PRICE_PRODUCT, PRICE_RUN_START = 0.0008, 0.034  # search-start $0.03 + actor-start 2 GB x $0.002
 
 PCT = {"type": "number-percent", "decimalPlaces": {"type": "max", "places": 1}}
@@ -230,9 +233,10 @@ dashboard = {
         "fontColor": {"light": "#11171C", "dark": "#E8ECF0"},
         "selectionColor": {"light": "#2272B4", "dark": "#8ACAFF"},
         "visualizationColors": ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00"],
-        "widgetHeaderAlignment": "LEFT", "widgetCornerRadius": 10},
-        "genieSpace": {"isEnabled": True, "overrideId": GENIE_SPACE_ID, "enablementMode": "ENABLED"}},
+        "widgetHeaderAlignment": "LEFT", "widgetCornerRadius": 10}},
 }
+if GENIE_SPACE_ID:
+    dashboard["uiSettings"]["genieSpace"] = {"isEnabled": True, "overrideId": GENIE_SPACE_ID, "enablementMode": "ENABLED"}
 
 out = Path(__file__).with_name("gshop.lvdash.json")
 out.write_text(json.dumps(dashboard, indent=2, ensure_ascii=False))

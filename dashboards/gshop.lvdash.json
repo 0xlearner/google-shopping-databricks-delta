@@ -1560,11 +1560,6 @@
       ],
       "widgetHeaderAlignment": "LEFT",
       "widgetCornerRadius": 10
-    },
-    "genieSpace": {
-      "isEnabled": true,
-      "overrideId": "01f1f0b631a418379c660c0d8a1b169e",
-      "enablementMode": "ENABLED"
     }
   }
 }
